@@ -1,6 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
-import { Building2, FileCheck2, Plus, Users, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { addDoc, collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import {
+  Building2,
+  Check,
+  ChevronDown,
+  FileCheck2,
+  Plus,
+  Users,
+  X,
+} from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   LandlordProfile,
@@ -59,6 +67,16 @@ export function CollectRentView({
     return [];
   });
 
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Quick inline "Add Unit" form inside dropdown
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [qUnitName, setQUnitName] = useState('');
+  const [qTenantName, setQTenantName] = useState('');
+  const [qBaseRent, setQBaseRent] = useState('');
+  const [qSaving, setQSaving] = useState(false);
+
   const [recipientName, setRecipientName] = useState<string>('');
   const [recipientTouched, setRecipientTouched] = useState(false);
 
@@ -84,6 +102,19 @@ export function CollectRentView({
   const [transactionRef, setTransactionRef] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    }
+    if (dropdownOpen) {
+      document.addEventListener('mousedown', handleOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [dropdownOpen]);
 
   // Sync preselected tenant & month when triggered from Overview / Tenants
   useEffect(() => {
@@ -113,11 +144,6 @@ export function CollectRentView({
     [selectedIds, tenants]
   );
 
-  const availableUnitsToAdd = useMemo(
-    () => tenants.filter((item) => !selectedIds.includes(item.id)),
-    [tenants, selectedIds]
-  );
-
   // Sum base rent and fixed utilities whenever selectedUnits change
   const selectedIdsKey = selectedUnits.map((u) => u.id).join(',');
   useEffect(() => {
@@ -139,8 +165,7 @@ export function CollectRentView({
     setAmountTouched(false);
 
     if (!recipientTouched) {
-      const first = selectedUnits[0];
-      setRecipientName(first.tenantName);
+      setRecipientName(selectedUnits[0].tenantName);
     }
   }, [selectedIdsKey]);
 
@@ -233,16 +258,60 @@ export function CollectRentView({
   const balanceDue = Math.max(0, sanitizeNonNeg(totalPayable - paidNum));
   const computedStatus = balanceDue <= 0 ? 'paid' : 'partial';
 
-  function handleAddUnit(id: string) {
-    if (!id || selectedIds.includes(id) || selectedIds.length >= 20) return;
-    setSelectedIds([...selectedIds, id]);
+  function toggleUnitSelection(id: string) {
+    if (selectedIds.includes(id)) {
+      if (selectedIds.length <= 1) return;
+      setSelectedIds(selectedIds.filter((item) => item !== id));
+    } else {
+      if (selectedIds.length >= 20) return;
+      setSelectedIds([...selectedIds, id]);
+    }
     setAdvanceTouched(false);
   }
 
-  function handleRemoveUnit(id: string) {
-    if (selectedIds.length <= 1) return;
-    setSelectedIds(selectedIds.filter((item) => item !== id));
-    setAdvanceTouched(false);
+  async function handleQuickAddUnit(e: React.FormEvent) {
+    e.preventDefault();
+    const unitName = sanitizeStr(qUnitName, SCHEMA_LIMITS.UNIT_NAME_MAX);
+    const tenantName = sanitizeStr(
+      qTenantName || recipientName || selectedUnits[0]?.tenantName || '',
+      SCHEMA_LIMITS.TENANT_NAME_MAX
+    );
+    if (!unitName || !tenantName) return;
+
+    setQSaving(true);
+    try {
+      const docRef = await addDoc(collection(db, 'tenants'), {
+        ownerId,
+        unitName,
+        tenantName,
+        phone: sanitizeStr(selectedUnits[0]?.phone || '', SCHEMA_LIMITS.PHONE_MAX),
+        nidOrId: '',
+        baseRent: sanitizeNonNeg(qBaseRent),
+        waterBill: 0,
+        gasBill: 0,
+        serviceCharge: 0,
+        securityDeposit: 0,
+        advanceBalance: 0,
+        monthlyAdvanceDeduction: 0,
+        advanceSchedule: [],
+        moveInDate: getTodayStr(),
+        status: 'active',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      setSelectedIds((prev) =>
+        prev.includes(docRef.id) ? prev : [...prev, docRef.id]
+      );
+      setQUnitName('');
+      setQTenantName('');
+      setQBaseRent('');
+      setQuickAddOpen(false);
+      setAdvanceTouched(false);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, 'tenants');
+    } finally {
+      setQSaving(false);
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -301,7 +370,6 @@ export function CollectRentView({
       perUnitAllocated.set(u.id, sanitizeNonNeg(take));
       remainingToDeduct = sanitizeNonNeg(remainingToDeduct - take);
     }
-    // Second pass if manual override exceeds scheduled amounts
     if (remainingToDeduct > 0) {
       for (const u of selectedUnits) {
         if (remainingToDeduct <= 0) break;
@@ -425,19 +493,207 @@ export function CollectRentView({
     >
       {/* Left Form Column */}
       <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 space-y-6">
-        {/* Multi-Unit Selection Box */}
+        {/* Multi-Unit Selection Dropdown Box */}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="block text-xs font-semibold text-slate-800">
               {t.selectTenant} *
             </label>
-            <span className="text-xs text-slate-500">
-              {lang === 'bn'
-                ? 'একই কোম্পানি বা ব্যক্তির একাধিক ফ্ল্যাট থাকলে ড্রপডাউন থেকে যোগ করুন'
-                : 'Combine multiple units into 1 receipt from the dropdown'}
-            </span>
+            <button
+              type="button"
+              onClick={() => setQuickAddOpen((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>
+                {lang === 'bn' ? 'নতুন ইউনিট তৈরি করে যোগ করুন' : 'Quick Add New Unit'}
+              </span>
+            </button>
           </div>
 
+          {/* Always-visible Multi-Select Dropdown Trigger */}
+          <div className="relative" ref={dropdownRef}>
+            <button
+              type="button"
+              onClick={() => setDropdownOpen((o) => !o)}
+              className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900 cursor-pointer text-left"
+            >
+              <span className="truncate font-medium text-slate-900">
+                {selectedUnits.length === 0
+                  ? t.addUnitToReceipt
+                  : lang === 'bn'
+                  ? `${selectedUnits.length}টি ইউনিট নির্বাচিত: ${selectedUnits
+                      .map((u) => u.unitName)
+                      .join(', ')}`
+                  : `${selectedUnits.length} unit(s) selected: ${selectedUnits
+                      .map((u) => u.unitName)
+                      .join(', ')}`}
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${
+                  dropdownOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {dropdownOpen && (
+              <div className="absolute left-0 right-0 mt-1.5 z-30 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+                <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs text-slate-500">
+                  <span>
+                    {lang === 'bn'
+                      ? 'একাধিক ইউনিটে টিক দিন (একই রসিদের জন্য)'
+                      : 'Check multiple units to combine into 1 receipt'}
+                  </span>
+                  <span>
+                    {selectedUnits.length}/{tenants.length}
+                  </span>
+                </div>
+
+                <div className="max-h-60 overflow-y-auto divide-y divide-slate-100">
+                  {tenants.map((item) => {
+                    const checked = selectedIds.includes(item.id);
+                    const fixed =
+                      item.baseRent +
+                      item.waterBill +
+                      item.gasBill +
+                      item.serviceCharge;
+                    const adv = sanitizeNonNeg(item.advanceBalance ?? 0);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => toggleUnitSelection(item.id)}
+                        className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left text-sm transition-colors cursor-pointer ${
+                          checked ? 'bg-emerald-50/60' : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                              checked
+                                ? 'bg-emerald-700 border-emerald-700 text-white'
+                                : 'border-slate-300 bg-white'
+                            }`}
+                          >
+                            {checked && <Check className="w-3 h-3" />}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-900 truncate">
+                              {item.unitName}{' '}
+                              <span className="font-normal text-slate-600">
+                                — {item.tenantName}
+                              </span>
+                            </p>
+                            {adv > 0 && (
+                              <p className="text-xs text-emerald-700 font-mono-tabular">
+                                {lang === 'bn' ? 'অগ্রিম:' : 'Advance:'}{' '}
+                                {formatMoney(adv, currencySymbol)}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <span className="text-xs font-mono-tabular font-medium text-slate-700 shrink-0">
+                          {formatMoney(fixed, currencySymbol)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDropdownOpen(false);
+                      setQuickAddOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>
+                      {lang === 'bn' ? 'নতুন ইউনিট যোগ করুন' : 'Create New Unit'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDropdownOpen(false)}
+                    className="px-3 py-1 text-xs font-semibold bg-slate-900 text-white rounded-md hover:bg-slate-800 cursor-pointer"
+                  >
+                    {lang === 'bn' ? 'সম্পন্ন' : 'Done'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Quick Inline Add New Unit Box */}
+          {quickAddOpen && (
+            <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold text-slate-800">
+                  {lang === 'bn'
+                    ? 'নতুন ফ্ল্যাট / ইউনিট যোগ করে রসিদে যুক্ত করুন'
+                    : 'Create & Add New Unit to This Receipt'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setQuickAddOpen(false)}
+                  className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <input
+                  type="text"
+                  placeholder={lang === 'bn' ? 'ইউনিট (যেমন: ফ্ল্যাট ২বি)' : 'Unit (e.g. Flat 2B)'}
+                  maxLength={SCHEMA_LIMITS.UNIT_NAME_MAX}
+                  value={qUnitName}
+                  onChange={(e) => setQUnitName(e.target.value)}
+                  className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
+                <input
+                  type="text"
+                  placeholder={
+                    selectedUnits[0]?.tenantName ||
+                    (lang === 'bn' ? 'ভাড়াটিয়া / কোম্পানির নাম' : 'Tenant / Company Name')
+                  }
+                  maxLength={SCHEMA_LIMITS.TENANT_NAME_MAX}
+                  value={qTenantName}
+                  onChange={(e) => setQTenantName(e.target.value)}
+                  className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  placeholder={lang === 'bn' ? 'মাসিক ভাড়া (৳)' : 'Monthly Rent'}
+                  value={qBaseRent}
+                  onChange={(e) => setQBaseRent(e.target.value)}
+                  className="px-3 py-2 text-sm font-mono-tabular bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setQuickAddOpen(false)}
+                  className="px-3 py-1.5 text-xs font-medium border border-slate-300 bg-white text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer"
+                >
+                  {t.cancel}
+                </button>
+                <button
+                  type="button"
+                  disabled={qSaving || !qUnitName.trim()}
+                  onClick={handleQuickAddUnit}
+                  className="px-3.5 py-1.5 text-xs font-semibold bg-emerald-700 text-white rounded-lg hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+                >
+                  {qSaving ? '...' : lang === 'bn' ? 'সেভ ও যুক্ত করুন' : 'Save & Add'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Selected Units Summary List */}
           <div className="space-y-2">
             {selectedUnits.map((unit) => {
               const unitTotal =
@@ -472,7 +728,7 @@ export function CollectRentView({
                   {selectedUnits.length > 1 && (
                     <button
                       type="button"
-                      onClick={() => handleRemoveUnit(unit.id)}
+                      onClick={() => toggleUnitSelection(unit.id)}
                       className="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer shrink-0"
                       aria-label={`Remove ${unit.unitName}`}
                     >
@@ -483,28 +739,6 @@ export function CollectRentView({
               );
             })}
           </div>
-
-          {availableUnitsToAdd.length > 0 && selectedUnits.length < 20 && (
-            <div>
-              <select
-                value=""
-                onChange={(e) => handleAddUnit(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-dashed border-slate-300 rounded-lg bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900 cursor-pointer"
-              >
-                <option value="">+ {t.addUnitToReceipt}</option>
-                {availableUnitsToAdd.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.unitName} — {item.tenantName} (
-                    {formatMoney(
-                      item.baseRent + item.waterBill + item.gasBill + item.serviceCharge,
-                      currencySymbol
-                    )}
-                    )
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
             <div>
