@@ -1,0 +1,391 @@
+{
+  "entities": {
+    "LandlordProfile": {
+      "title": "Landlord Profile",
+      "description": "House and landlord identity displayed on rent receipts.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the landlord."
+        },
+        "houseName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Name of the house or residential building."
+        },
+        "landlordName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Full name of the house owner."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Landlord contact phone number."
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Full street address of the house."
+        },
+        "currencySymbol": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5,
+          "description": "Currency symbol used on receipts (default ৳)."
+        },
+        "receiptNote": {
+          "type": "string",
+          "maxLength": 250,
+          "description": "Default footer note printed on every receipt."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "houseName",
+        "landlordName",
+        "phone",
+        "address",
+        "currencySymbol",
+        "receiptNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Tenant": {
+      "title": "Tenant",
+      "description": "A flat/unit and its current tenant with monthly rent breakdown.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the landlord."
+        },
+        "unitName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Flat or unit identifier (e.g. Flat 3A)."
+        },
+        "tenantName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Full name of the tenant."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Tenant phone number."
+        },
+        "nidOrId": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "National ID or reference ID."
+        },
+        "baseRent": {
+          "type": "number",
+          "description": "Monthly base house rent amount."
+        },
+        "waterBill": {
+          "type": "number",
+          "description": "Monthly fixed water bill."
+        },
+        "gasBill": {
+          "type": "number",
+          "description": "Monthly fixed gas bill."
+        },
+        "serviceCharge": {
+          "type": "number",
+          "description": "Monthly building service/guard charge."
+        },
+        "securityDeposit": {
+          "type": "number",
+          "description": "Refundable security deposit held."
+        },
+        "advanceBalance": {
+          "type": "number",
+          "description": "Remaining adjustable advance balance to deduct from monthly rent."
+        },
+        "monthlyAdvanceDeduction": {
+          "type": "number",
+          "description": "Default amount deducted each month from advanceBalance."
+        },
+        "advanceSchedule": {
+          "type": "array",
+          "description": "Optional month-range stepped advance deduction rules."
+        },
+        "moveInDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Move-in date in YYYY-MM-DD format."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "vacated"],
+          "description": "Current occupancy status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when tenant was added."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when tenant was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "unitName",
+        "tenantName",
+        "phone",
+        "nidOrId",
+        "baseRent",
+        "waterBill",
+        "gasBill",
+        "serviceCharge",
+        "securityDeposit",
+        "advanceBalance",
+        "monthlyAdvanceDeduction",
+        "moveInDate",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Receipt": {
+      "title": "Rent Receipt",
+      "description": "Monthly rent collection record and official tenant receipt.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the landlord."
+        },
+        "tenantId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Document ID of the associated tenant."
+        },
+        "receiptNo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Human-readable receipt serial number."
+        },
+        "unitName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150,
+          "description": "Unit/flat snapshot (single or comma-joined multi-unit) at time of receipt."
+        },
+        "tenantName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150,
+          "description": "Tenant or company name snapshot at time of receipt."
+        },
+        "tenantIds": {
+          "type": "array",
+          "description": "All tenant/unit document IDs included in this receipt."
+        },
+        "unitBreakdown": {
+          "type": "array",
+          "description": "Per-unit rent and advance deduction snapshot for multi-unit receipts."
+        },
+        "tenantPhone": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Tenant phone snapshot."
+        },
+        "houseName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "House name snapshot."
+        },
+        "landlordName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Landlord name snapshot."
+        },
+        "landlordPhone": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Landlord phone snapshot."
+        },
+        "houseAddress": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "House address snapshot."
+        },
+        "billingMonth": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "description": "Billing month in YYYY-MM format."
+        },
+        "paymentDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Payment date in YYYY-MM-DD format."
+        },
+        "baseRent": {
+          "type": "number",
+          "description": "Base rent charged."
+        },
+        "waterBill": {
+          "type": "number",
+          "description": "Water bill charged."
+        },
+        "gasBill": {
+          "type": "number",
+          "description": "Gas bill charged."
+        },
+        "electricityBill": {
+          "type": "number",
+          "description": "Electricity bill charged."
+        },
+        "serviceCharge": {
+          "type": "number",
+          "description": "Service charge billed."
+        },
+        "otherCharges": {
+          "type": "number",
+          "description": "Any miscellaneous charges."
+        },
+        "previousDue": {
+          "type": "number",
+          "description": "Previous unpaid due carried forward."
+        },
+        "discount": {
+          "type": "number",
+          "description": "Discount or manual adjustment."
+        },
+        "advanceDeducted": {
+          "type": "number",
+          "description": "Amount deducted from tenant advance balance for this month."
+        },
+        "advanceBalanceAfter": {
+          "type": "number",
+          "description": "Remaining tenant advance balance after this receipt."
+        },
+        "totalPayable": {
+          "type": "number",
+          "description": "Net total payable."
+        },
+        "amountPaid": {
+          "type": "number",
+          "description": "Amount paid by the tenant."
+        },
+        "balanceDue": {
+          "type": "number",
+          "description": "Remaining balance due after payment."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["cash", "bkash", "nagad", "bank", "other"],
+          "description": "Method of payment."
+        },
+        "transactionRef": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional bKash/Nagad/Bank transaction ID."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 250,
+          "description": "Optional receipt notes."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["paid", "partial", "void"],
+          "description": "Receipt payment status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when receipt was issued."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when receipt was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "tenantId",
+        "receiptNo",
+        "unitName",
+        "tenantName",
+        "tenantPhone",
+        "houseName",
+        "landlordName",
+        "landlordPhone",
+        "houseAddress",
+        "billingMonth",
+        "paymentDate",
+        "baseRent",
+        "waterBill",
+        "gasBill",
+        "electricityBill",
+        "serviceCharge",
+        "otherCharges",
+        "previousDue",
+        "discount",
+        "advanceDeducted",
+        "advanceBalanceAfter",
+        "totalPayable",
+        "amountPaid",
+        "balanceDue",
+        "paymentMethod",
+        "transactionRef",
+        "notes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/landlordProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/LandlordProfile" },
+      "description": "Stores each landlord's house metadata and default receipt footer note."
+    },
+    "/tenants/{tenantId}": {
+      "schema": { "$ref": "#/entities/Tenant" },
+      "description": "Stores residential units and tenant profiles owned by the landlord."
+    },
+    "/receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/Receipt" },
+      "description": "Stores issued rent receipts linked to a landlord and tenant."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "BashaVara — House Rent & Receipt Manager",
+  "description": "Collect monthly house rent, track utility breakdowns and dues, and issue printable bilingual rent receipts for tenants.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

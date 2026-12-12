@@ -1,0 +1,282 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened global helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNonNegNumber(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+
+    function isValidLandlordProfile(data) {
+      return data.keys().hasAll([
+          'ownerId', 'houseName', 'landlordName', 'phone',
+          'address', 'currencySymbol', 'receiptNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'houseName', 'landlordName', 'phone',
+          'address', 'currencySymbol', 'receiptNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.houseName is string && data.houseName.size() >= 1 && data.houseName.size() <= 100
+        && data.landlordName is string && data.landlordName.size() >= 1 && data.landlordName.size() <= 80
+        && data.phone is string && data.phone.size() <= 30
+        && data.address is string && data.address.size() <= 200
+        && data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 5
+        && data.receiptNote is string && data.receiptNote.size() <= 250
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTenant(data) {
+      return data.keys().hasAll([
+          'ownerId', 'unitName', 'tenantName', 'phone', 'nidOrId',
+          'baseRent', 'waterBill', 'gasBill', 'serviceCharge', 'securityDeposit',
+          'moveInDate', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'unitName', 'tenantName', 'phone', 'nidOrId',
+          'baseRent', 'waterBill', 'gasBill', 'serviceCharge', 'securityDeposit',
+          'advanceBalance', 'monthlyAdvanceDeduction', 'advanceSchedule',
+          'moveInDate', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.unitName is string && data.unitName.size() >= 1 && data.unitName.size() <= 40
+        && data.tenantName is string && data.tenantName.size() >= 1 && data.tenantName.size() <= 80
+        && data.phone is string && data.phone.size() <= 30
+        && data.nidOrId is string && data.nidOrId.size() <= 40
+        && isNonNegNumber(data.baseRent)
+        && isNonNegNumber(data.waterBill)
+        && isNonNegNumber(data.gasBill)
+        && isNonNegNumber(data.serviceCharge)
+        && isNonNegNumber(data.securityDeposit)
+        && (!('advanceBalance' in data) || isNonNegNumber(data.advanceBalance))
+        && (!('monthlyAdvanceDeduction' in data) || isNonNegNumber(data.monthlyAdvanceDeduction))
+        && (!('advanceSchedule' in data) || (
+          data.advanceSchedule is list
+          && data.advanceSchedule.size() <= 12
+          && (
+            data.advanceSchedule.size() == 0
+            || (
+              data.advanceSchedule[0] is map
+              && data.advanceSchedule[0].fromMonth is string
+              && data.advanceSchedule[0].toMonth is string
+              && isNonNegNumber(data.advanceSchedule[0].amount)
+            )
+          )
+        ))
+        && data.moveInDate is string && data.moveInDate.size() == 10 && data.moveInDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.status in ['active', 'vacated']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReceipt(data) {
+      return data.keys().hasAll([
+          'ownerId', 'tenantId', 'receiptNo', 'unitName', 'tenantName', 'tenantPhone',
+          'houseName', 'landlordName', 'landlordPhone', 'houseAddress',
+          'billingMonth', 'paymentDate', 'baseRent', 'waterBill', 'gasBill',
+          'electricityBill', 'serviceCharge', 'otherCharges', 'previousDue',
+          'discount', 'totalPayable', 'amountPaid', 'balanceDue',
+          'paymentMethod', 'transactionRef', 'notes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'tenantId', 'tenantIds', 'unitBreakdown',
+          'receiptNo', 'unitName', 'tenantName', 'tenantPhone',
+          'houseName', 'landlordName', 'landlordPhone', 'houseAddress',
+          'billingMonth', 'paymentDate', 'baseRent', 'waterBill', 'gasBill',
+          'electricityBill', 'serviceCharge', 'otherCharges', 'previousDue',
+          'discount', 'advanceDeducted', 'advanceBalanceAfter',
+          'totalPayable', 'amountPaid', 'balanceDue',
+          'paymentMethod', 'transactionRef', 'notes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.tenantId)
+        && (!('tenantIds' in data) || (
+          data.tenantIds is list
+          && data.tenantIds.size() >= 1
+          && data.tenantIds.size() <= 20
+          && data.tenantIds[0] is string
+          && isValidId(data.tenantIds[0])
+        ))
+        && (!('unitBreakdown' in data) || (
+          data.unitBreakdown is list
+          && data.unitBreakdown.size() >= 1
+          && data.unitBreakdown.size() <= 20
+          && data.unitBreakdown[0] is map
+          && data.unitBreakdown[0].tenantId is string
+          && data.unitBreakdown[0].unitName is string
+        ))
+        && data.receiptNo is string && data.receiptNo.size() >= 1 && data.receiptNo.size() <= 40 && data.receiptNo.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.unitName is string && data.unitName.size() >= 1 && data.unitName.size() <= 150
+        && data.tenantName is string && data.tenantName.size() >= 1 && data.tenantName.size() <= 150
+        && data.tenantPhone is string && data.tenantPhone.size() <= 30
+        && data.houseName is string && data.houseName.size() >= 1 && data.houseName.size() <= 100
+        && data.landlordName is string && data.landlordName.size() >= 1 && data.landlordName.size() <= 80
+        && data.landlordPhone is string && data.landlordPhone.size() <= 30
+        && data.houseAddress is string && data.houseAddress.size() <= 200
+        && data.billingMonth is string && data.billingMonth.size() == 7 && data.billingMonth.matches('^[0-9]{4}-[0-9]{2}$')
+        && data.paymentDate is string && data.paymentDate.size() == 10 && data.paymentDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isNonNegNumber(data.baseRent)
+        && isNonNegNumber(data.waterBill)
+        && isNonNegNumber(data.gasBill)
+        && isNonNegNumber(data.electricityBill)
+        && isNonNegNumber(data.serviceCharge)
+        && isNonNegNumber(data.otherCharges)
+        && isNonNegNumber(data.previousDue)
+        && isNonNegNumber(data.discount)
+        && (!('advanceDeducted' in data) || isNonNegNumber(data.advanceDeducted))
+        && (!('advanceBalanceAfter' in data) || isNonNegNumber(data.advanceBalanceAfter))
+        && isNonNegNumber(data.totalPayable)
+        && isNonNegNumber(data.amountPaid)
+        && isNonNegNumber(data.balanceDue)
+        && data.paymentMethod in ['cash', 'bkash', 'nagad', 'bank', 'other']
+        && data.transactionRef is string && data.transactionRef.size() <= 80
+        && data.notes is string && data.notes.size() <= 250
+        && data.status in ['paid', 'partial', 'void']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /landlordProfiles/{userId} {
+      allow get: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidLandlordProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && existing().ownerId == request.auth.uid
+        && isValidLandlordProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'houseName', 'landlordName', 'phone', 'address', 'currencySymbol', 'receiptNote', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    match /tenants/{tenantId} {
+      allow get: if isVerifiedUser()
+        && isValidId(tenantId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(tenantId)
+        && isValidTenant(incoming())
+        && incoming().keys().hasAll(['advanceBalance', 'monthlyAdvanceDeduction'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(tenantId)
+        && existing().ownerId == request.auth.uid
+        && isValidTenant(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'unitName', 'tenantName', 'phone', 'nidOrId',
+            'baseRent', 'waterBill', 'gasBill', 'serviceCharge', 'securityDeposit',
+            'advanceBalance', 'monthlyAdvanceDeduction', 'advanceSchedule',
+            'moveInDate', 'status', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['advanceBalance', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(tenantId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /receipts/{receiptId} {
+      allow get: if isVerifiedUser()
+        && isValidId(receiptId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(receiptId)
+        && isValidReceipt(incoming())
+        && incoming().keys().hasAll(['advanceDeducted', 'advanceBalanceAfter'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/tenants/$(incoming().tenantId))
+        && get(/databases/$(database)/documents/tenants/$(incoming().tenantId)).data.ownerId == request.auth.uid;
+
+      allow update: if isVerifiedUser()
+        && isValidId(receiptId)
+        && existing().ownerId == request.auth.uid
+        && existing().status != 'void'
+        && isValidReceipt(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().tenantId == existing().tenantId
+        && incoming().receiptNo == existing().receiptNo
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().status == 'partial'
+            && incoming().status in ['paid', 'partial']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'amountPaid', 'balanceDue', 'paymentMethod', 'transactionRef',
+              'paymentDate', 'notes', 'status', 'updatedAt'
+            ])
+          )
+          || (
+            incoming().status == 'void'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'notes', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if false;
+    }
+  }
+}
